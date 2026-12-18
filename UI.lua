@@ -1148,9 +1148,33 @@ function Library:Window()
 
 	local Sidebar = Frame({ Parent = Canvas, BackgroundColor3 = Theme.LowContrast, Size = UD2(0, 112, 1, 0) }, { Corner(6) })
 	Paint(Sidebar, "BackgroundColor3", "LowContrast")
-	local PageButtons = Frame({ Parent = Sidebar, Size = UFS(1, 1) }, { ListLayout(7) })
+	local PageButtons = Frame({ Parent = Sidebar, Position = UFO(0, 41), Size = UD2(1, 0, 1, -41) }, { ListLayout(7) })
 	PageButtons.UIListLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	PageButtons.UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+	--// logo bar: same height as the header, closed off by a thin line like the rest of the menu
+	local LogoBar = Frame({ Parent = Sidebar, Size = UD2(1, 0, 0, 40) })
+	Paint(Frame({ Parent = Sidebar, BackgroundColor3 = Theme.Outline, Position = UD2(0, 0, 0, 40), Size = UD2(1, 0, 0, 1), ZIndex = 2 }), "BackgroundColor3", "Outline")
+
+	--// gem mark: an accent diamond with a cut-out center
+	local Gem = Frame({ Parent = LogoBar, AnchorPoint = V2(0, 0.5), Position = UD2(0, 12, 0.5, 0), Size = UFO(18, 18) })
+	local GemOuter = Frame({ Parent = Gem, BackgroundColor3 = RGB(255, 255, 255), AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(13, 13), Rotation = 45 }, { Corner(3) })
+	local _, GemGlow = Accent(GemOuter, true, -45)
+	GlowTo(GemGlow, true)
+	Paint(Frame({ Parent = Gem, BackgroundColor3 = Theme.LowContrast, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(5, 5), Rotation = 45, ZIndex = 2 }, { Corner(1) }), "BackgroundColor3", "LowContrast")
+
+	--// name shimmers between white and the accent color
+	local LogoText = Text({ Parent = LogoBar, Text = "Vanadite", TextSize = 13, Position = UFO(37, 0), Size = UD2(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X })
+	LogoText.FontFace = BoldFace
+	local LogoGradient = New("UIGradient", { Parent = LogoText })
+	Painter(function()
+		LogoGradient.Color = CS(CSK(0, RGB(255, 255, 255)), CSK(0.5, Theme.Accent), CSK(1, RGB(255, 255, 255)))
+	end)
+	local Shimmer
+	Shimmer = RunService.Heartbeat:Connect(function()
+		if not LogoText.Parent then Shimmer:Disconnect() return end
+		LogoGradient.Offset = V2(math.sin(os.clock() * 1.1), 0)
+	end)
 
 	local Header = Frame({ Parent = Canvas, BackgroundColor3 = Theme.Other, Position = UFO(112, 0), Size = UD2(1, -112, 0, 40) })
 	Paint(Header, "BackgroundColor3", "Other")
@@ -1171,7 +1195,7 @@ function Library:Window()
 		for _, Page in Window.Pages do
 			Widest = math.max(Widest, Page.NameLabel.TextBounds.X)
 		end
-		local Width = math.max(math.ceil(Widest) + 52 * K + 4, 60 * K)
+		local Width = math.max(math.ceil(Widest) + 56 * K + 4, math.ceil(LogoText.TextBounds.X) + 52 * K, 60 * K)
 		Sidebar.Size = UDim2.new(0, Width, 1, 0)
 		Header.Position = Px(Width, 0)
 		Header.Size = UDim2.new(1, -Width, 0, 40 * K)
@@ -1179,6 +1203,7 @@ function Library:Window()
 		Pages.Size = UDim2.new(1, -(Width + 17 * K), 1, -56 * K)
 		Canvas.Size = Px(Width + 480 * K, 420 * K)
 	end
+	LogoText:GetPropertyChangedSignal("TextBounds"):Connect(Window.Layout)
 
 	--// search: a results popup listing "Page > Tab > Section > Feature"; picking one jumps there
 	local Results = Popup(Search, 300, function(Anchor)
@@ -1345,21 +1370,21 @@ function Library:Window()
 		Page.Page = Page
 		Page.Label = PageName
 		Page.SubPages = {}
-		local Row = New("TextButton", { Parent = PageButtons, Text = "", BackgroundTransparency = 1, Size = UD2(1, -12, 0, 28) })
+		local Row = New("TextButton", { Parent = PageButtons, Text = "", BackgroundTransparency = 1, Size = UD2(1, -12, 0, 32) })
 		--// darker panel that grows out of the circle
-		local Back = Frame({ Parent = Row, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1, Size = UFO(28, 28) }, { Corner(14) })
+		local Back = Frame({ Parent = Row, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1, Size = UFO(32, 32) }, { Corner(16) })
 		Paint(Back, "BackgroundColor3", "Background")
 		--// the circle stays as the base
-		local Button = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), BackgroundTransparency = 1, Size = UFO(28, 28), ZIndex = 2 }, { Corner(14) })
+		local Button = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), BackgroundTransparency = 1, Size = UFO(32, 32), ZIndex = 2 }, { Corner(16) })
 		local _, Glow = Accent(Button, true)
-		local Image = Icon(Properties.Icon or Icons.Page, 16, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), ZIndex = 3 })
-		local Name = Text({ Parent = Row, Text = PageName, TextSize = 10, Position = UFO(34, 0), Size = UD2(1, -40, 1, 0), TextTransparency = 0.4, ZIndex = 3 })
+		local Image = Icon(Properties.Icon or Icons.Page, 18, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), ZIndex = 3 })
+		local Name = Text({ Parent = Row, Text = PageName, TextSize = 11, Position = UFO(38, 0), Size = UD2(1, -44, 1, 0), TextTransparency = 0.4, ZIndex = 3 })
 
 		local Pop = New("UIScale", { Parent = Button })
 		local function Style(Open)
 			GlowTo(Glow, Open)
 			Tween(Button, { BackgroundTransparency = Open and 0 or 1 }, 0.3)
-			Tween(Back, { BackgroundTransparency = Open and 0 or 1, Size = Open and UD2(1, 0, 0, 28) or UFO(28, 28) }, 0.35)
+			Tween(Back, { BackgroundTransparency = Open and 0 or 1, Size = Open and UD2(1, 0, 0, 32) or UFO(32, 32) }, 0.35)
 			Tween(Image, { ImageTransparency = Open and 0 or 0.55 }, 0.3)
 			Tween(Name, { TextTransparency = Open and 0 or 0.4 }, 0.3)
 			if Open then
