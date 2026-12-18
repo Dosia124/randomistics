@@ -1165,6 +1165,21 @@ function Library:Window()
 	local Pages = Frame({ Parent = Canvas, Position = UFO(120, 48), Size = UD2(1, -129, 1, -56), ClipsDescendants = true })
 	Movable(Canvas, Header)
 
+	--// sidebar width follows the longest page name, so every name always fits
+	function Window.Layout()
+		local Widest = 0
+		for _, Page in Window.Pages do
+			Widest = math.max(Widest, Page.NameLabel.TextBounds.X)
+		end
+		local Width = math.max(math.ceil(Widest) + 52 * K + 4, 60 * K)
+		Sidebar.Size = UDim2.new(0, Width, 1, 0)
+		Header.Position = Px(Width, 0)
+		Header.Size = UDim2.new(1, -Width, 0, 40 * K)
+		Pages.Position = Px(Width + 8 * K, 48 * K)
+		Pages.Size = UDim2.new(1, -(Width + 17 * K), 1, -56 * K)
+		Canvas.Size = Px(Width + 480 * K, 420 * K)
+	end
+
 	--// search: a results popup listing "Page > Tab > Section > Feature"; picking one jumps there
 	local Results = Popup(Search, 300, function(Anchor)
 		return Px(Anchor.AbsolutePosition.X + Anchor.AbsoluteSize.X - 300 * K, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 5 * K)
@@ -1330,21 +1345,21 @@ function Library:Window()
 		Page.Page = Page
 		Page.Label = PageName
 		Page.SubPages = {}
-		local Row = New("TextButton", { Parent = PageButtons, Text = "", BackgroundTransparency = 1, Size = UD2(1, -16, 0, 36) })
+		local Row = New("TextButton", { Parent = PageButtons, Text = "", BackgroundTransparency = 1, Size = UD2(1, -12, 0, 28) })
 		--// darker panel that grows out of the circle
-		local Back = Frame({ Parent = Row, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1, Size = UFO(36, 36) }, { Corner(18) })
+		local Back = Frame({ Parent = Row, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1, Size = UFO(28, 28) }, { Corner(14) })
 		Paint(Back, "BackgroundColor3", "Background")
 		--// the circle stays as the base
-		local Button = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), BackgroundTransparency = 1, Size = UFO(36, 36), ZIndex = 2 }, { Corner(18) })
+		local Button = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), BackgroundTransparency = 1, Size = UFO(28, 28), ZIndex = 2 }, { Corner(14) })
 		local _, Glow = Accent(Button, true)
-		local Image = Icon(Properties.Icon or Icons.Page, 20, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), ZIndex = 3 })
-		local Name = Text({ Parent = Row, Text = PageName, Position = UFO(44, 0), Size = UD2(1, -48, 1, 0), TextTransparency = 0.4, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+		local Image = Icon(Properties.Icon or Icons.Page, 16, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), ZIndex = 3 })
+		local Name = Text({ Parent = Row, Text = PageName, TextSize = 10, Position = UFO(34, 0), Size = UD2(1, -40, 1, 0), TextTransparency = 0.4, ZIndex = 3 })
 
 		local Pop = New("UIScale", { Parent = Button })
 		local function Style(Open)
 			GlowTo(Glow, Open)
 			Tween(Button, { BackgroundTransparency = Open and 0 or 1 }, 0.3)
-			Tween(Back, { BackgroundTransparency = Open and 0 or 1, Size = Open and UD2(1, 0, 0, 36) or UFO(36, 36) }, 0.35)
+			Tween(Back, { BackgroundTransparency = Open and 0 or 1, Size = Open and UD2(1, 0, 0, 28) or UFO(28, 28) }, 0.35)
 			Tween(Image, { ImageTransparency = Open and 0 or 0.55 }, 0.3)
 			Tween(Name, { TextTransparency = Open and 0 or 0.4 }, 0.3)
 			if Open then
@@ -1440,7 +1455,10 @@ function Library:Window()
 			end
 		end)
 		Row.Activated:Connect(Page.Open)
+		Page.NameLabel = Name
+		Name:GetPropertyChangedSignal("TextBounds"):Connect(Window.Layout)
 		table.insert(Window.Pages, Page)
+		Window.Layout()
 		if #Window.Pages == 1 then Page.Open() else Page.Close() end
 		return Page
 	end
