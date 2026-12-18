@@ -233,11 +233,22 @@ local function Movable(Object, Handle)
 	end)
 end
 
+--// remove any previous copy, including the old "Window" ScreenGui, so a stale menu can never sit over this one
+local GuiParent = RunService:IsStudio() and Players.LocalPlayer.PlayerGui or (gethui and gethui() or Service("CoreGui"))
+for _, Old in GuiParent:GetChildren() do
+	if Old:IsA("ScreenGui") and (Old.Name == "Lumen" or (Old.Name == "Window" and Old:FindFirstChild("Canvas") and Old.Canvas:FindFirstChild("Sidebar"))) then
+		Old:Destroy()
+	end
+end
+
+Library.Version = "2.1 (scale " .. tostring(K) .. ")"
+warn("[Lumen] loaded version " .. Library.Version)
+
 local Gui = New("ScreenGui", {
 	Name = "Lumen",
 	ResetOnSpawn = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	Parent = RunService:IsStudio() and Players.LocalPlayer.PlayerGui or (gethui and gethui() or Service("CoreGui")),
+	Parent = GuiParent,
 })
 
 --// popups form a stack so a dropdown inside a gear popup doesn't close its parent
