@@ -58,6 +58,7 @@ local Library = {
 	Painters = {},
 	Draggables = {},
 	Folder = "Lumen",
+	LogoUrl = "https://raw.githubusercontent.com/Dosia124/randomistics/refs/heads/main/icons/logo_icon.png",
 	EasingStyle = Enum.EasingStyle.Quint,
 	NotificationSide = "Bottom Left",
 }
@@ -1156,15 +1157,26 @@ function Library:Window()
 	local LogoBar = Frame({ Parent = Sidebar, Size = UD2(1, 0, 0, 40) })
 	Paint(Frame({ Parent = Sidebar, BackgroundColor3 = Theme.Outline, Position = UD2(0, 0, 0, 40), Size = UD2(1, 0, 0, 1), ZIndex = 2 }), "BackgroundColor3", "Outline")
 
-	--// gem mark: an accent diamond with a cut-out center
-	local Gem = Frame({ Parent = LogoBar, AnchorPoint = V2(0, 0.5), Position = UD2(0, 12, 0.5, 0), Size = UFO(18, 18) })
-	local GemOuter = Frame({ Parent = Gem, BackgroundColor3 = RGB(255, 255, 255), AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(13, 13), Rotation = 45 }, { Corner(3) })
-	local _, GemGlow = Accent(GemOuter, true, -45)
-	GlowTo(GemGlow, true)
-	Paint(Frame({ Parent = Gem, BackgroundColor3 = Theme.LowContrast, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(5, 5), Rotation = 45, ZIndex = 2 }, { Corner(1) }), "BackgroundColor3", "LowContrast")
-
-	--// name shimmers between white and the accent color
-	local LogoText = Text({ Parent = LogoBar, Text = "Vanadite", TextSize = 13, Position = UFO(37, 0), Size = UD2(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X })
+	--// logo: a sparkle icon on both sides of the name, the right one turned 180 degrees
+	local LogoRow = Frame({ Parent = LogoBar, AnchorPoint = V2(0, 0.5), Position = UD2(0, 12, 0.5, 0), Size = UD2(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X }, { ListLayout(7, true) })
+	local function Sparkle(Order, Rotation)
+		return New("ImageLabel", { Parent = LogoRow, LayoutOrder = Order, BackgroundTransparency = 1, Image = "", ScaleType = Enum.ScaleType.Fit, Rotation = Rotation, Size = UFO(15, 20) })
+	end
+	local SparkleLeft, SparkleRight = Sparkle(1, 0), Sparkle(3, 180)
+	local LogoText = Text({ Parent = LogoRow, LayoutOrder = 2, Text = "Vanadite", TextSize = 13, Size = UD2(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X })
+	--// the icon is downloaded once into the Lumen folder, then loaded from disk
+	task.spawn(function()
+		local Asset = getcustomasset or getsynasset
+		if not (Asset and writefile and isfile and isfolder and makefolder) then return end
+		pcall(function()
+			if not isfolder(Library.Folder) then makefolder(Library.Folder) end
+			local Path = Library.Folder .. "/logo_icon.png"
+			if not isfile(Path) then writefile(Path, game:HttpGet(Library.LogoUrl)) end
+			local Id = Asset(Path)
+			SparkleLeft.Image = Id
+			SparkleRight.Image = Id
+		end)
+	end)
 	LogoText.FontFace = BoldFace
 	local LogoGradient = New("UIGradient", { Parent = LogoText })
 	Painter(function()
@@ -1195,7 +1207,7 @@ function Library:Window()
 		for _, Page in Window.Pages do
 			Widest = math.max(Widest, Page.NameLabel.TextBounds.X)
 		end
-		local Width = math.max(math.ceil(Widest) + 56 * K + 4, math.ceil(LogoText.TextBounds.X) + 52 * K, 60 * K)
+		local Width = math.max(math.ceil(Widest) + 56 * K + 4, math.ceil(LogoText.TextBounds.X) + 68 * K, 60 * K)
 		Sidebar.Size = UDim2.new(0, Width, 1, 0)
 		Header.Position = Px(Width, 0)
 		Header.Size = UDim2.new(1, -Width, 0, 40 * K)
