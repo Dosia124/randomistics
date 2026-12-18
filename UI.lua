@@ -58,7 +58,7 @@ local Library = {
 	Painters = {},
 	Draggables = {},
 	Folder = "Lumen",
-	EasingStyle = Enum.EasingStyle.Exponential,
+	EasingStyle = Enum.EasingStyle.Quint,
 	NotificationSide = "Bottom Left",
 }
 
@@ -104,7 +104,7 @@ local function ListLayout(Padding, Horizontal)
 end
 
 local function Tween(Object, Goal, Time)
-	local Animation = TweenService:Create(Object, TweenInfo.new(Time or 0.18, Library.EasingStyle, Enum.EasingDirection.Out), Goal)
+	local Animation = TweenService:Create(Object, TweenInfo.new(Time or 0.22, Library.EasingStyle, Enum.EasingDirection.Out), Goal)
 	Animation:Play()
 	return Animation
 end
@@ -144,6 +144,22 @@ local function SetSafe(Object, Property, Value)
 	if Object then pcall(function() Object[Property] = Value end) end
 end
 
+local GlowAlpha = 0.5
+
+--// glow fades in and out instead of popping
+local function GlowTo(Shadow, On)
+	if Shadow then
+		pcall(function()
+			TweenService:Create(Shadow, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Transparency = On and GlowAlpha or 1 }):Play()
+		end)
+	end
+end
+
+local function Group(Properties, Children)
+	Properties.BackgroundTransparency = 1
+	return New("CanvasGroup", Properties, Children)
+end
+
 local function Frame(Properties, Children)
 	Properties.BackgroundTransparency = Properties.BackgroundTransparency or (Properties.BackgroundColor3 and 0 or 1)
 	return New("Frame", Properties, Children)
@@ -168,7 +184,7 @@ end
 --// accent gradient plus glow, shared by tabs, toggles, sliders and mode buttons
 local function Accent(Object, Glow)
 	local Gradient = New("UIGradient", { Parent = Object, Rotation = 90 })
-	local Shadow = Glow and MakeShadow(Object, 10, 1, 0.5)
+	local Shadow = Glow and MakeShadow(Object, 10, 1, 1)
 	Painter(function()
 		Gradient.Color = CS(Theme.Accent, Theme.Accent:Lerp(RGB(0, 0, 0), 0.38))
 		SetSafe(Shadow, "Color", Theme.Accent)
@@ -255,14 +271,19 @@ local Gui = New("ScreenGui", {
 local function CloseAbove(Index)
 	for i = #Library.Popups, Index + 1, -1 do
 		local Popup = table.remove(Library.Popups, i)
-		Popup.Frame.Visible = false
+		local Frame_ = Popup.Frame
+		Tween(Frame_, { GroupTransparency = 1 }, 0.14).Completed:Once(function()
+			if not table.find(Library.Popups, Popup) then Frame_.Visible = false end
+		end)
 		if Popup.OnClose then Popup.OnClose() end
 	end
 end
 
 local function Popup(Anchor, Width, Place, OnClose)
 	local Object = { Anchor = Anchor, OnClose = OnClose }
-	Object.Frame = New("TextButton", { Parent = Gui, Text = "", Visible = false, AutomaticSize = Enum.AutomaticSize.Y, Size = UFO(Width or 0, 0), BackgroundTransparency = 1 })
+	Object.Frame = Group({ Parent = Gui, Visible = false, GroupTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y, Size = UFO(Width or 0, 0) })
+	--// a button is the only thing that reliably swallows clicks meant for what is underneath
+	New("TextButton", { Parent = Object.Frame, Text = "", BackgroundTransparency = 1, Size = UFS(1, 1) })
 
 	function Object.Close()
 		local Index = table.find(Library.Popups, Object)
@@ -285,8 +306,8 @@ local function Popup(Anchor, Width, Place, OnClose)
 		Object.Frame.ZIndex = 20 + #Library.Popups
 		Object.Frame.Visible = true
 		local Target = Place(Anchor, Object.Frame)
-		Object.Frame.Position = Target - Px(0, 6)
-		Tween(Object.Frame, { Position = Target })
+		Object.Frame.Position = Target - Px(0, 8 * K)
+		Tween(Object.Frame, { Position = Target, GroupTransparency = 0 }, 0.28)
 		return true
 	end
 
@@ -310,6 +331,13 @@ UserInputService.InputBegan:Connect(function(Input)
 	end
 	CloseAbove(Keep)
 end)
+
+local function FocusRing(Holder, Box)
+	local Ring = New("UIStroke", { Parent = Holder, Thickness = 1, Transparency = 1 })
+	Painter(function() Ring.Color = Theme.Accent end)
+	Box.Focused:Connect(function() Tween(Ring, { Transparency = 0.15 }, 0.2) end)
+	Box.FocusLost:Connect(function() Tween(Ring, { Transparency = 1 }, 0.2) end)
+end
 
 local function Lift(Color)
 	return Color:Lerp(RGB(255, 255, 255), 0.07)
@@ -373,7 +401,9 @@ function Elements:Paragraph(Properties)
 end
 
 function Elements:Toggle(Properties)
-	return self:Label({ Text = Properties.Name or Properties.Text }):Toggle(Properties)
+	local Label = self:Label({ Text = Properties.Name or Properties.Text })
+	local Toggle = Label:Toggle(Properties)
+	return setmetatable(Toggle, { __index = Label })
 end
 
 function Sub:Toggle(Properties)
@@ -386,9 +416,9 @@ function Sub:Toggle(Properties)
 	local Render = Painter(function()
 		local On = Toggle.State
 		Button.BackgroundColor3 = Theme.Other
-		SetSafe(Glow, "Enabled", On)
-		Tween(Fill, { BackgroundTransparency = On and 0 or 1 })
-		Tween(Knob, { Position = UD2(0, On and 13 or 2, 0.5, 0), BackgroundColor3 = On and RGB(255, 255, 255) or RGB(90, 90, 92) })
+		GlowTo(Glow, On)
+		Tween(Fill, { BackgroundTransparency = On and 0 or 1 }, 0.25)
+		Tween(Knob, { Position = UD2(0, On and 13 or 2, 0.5, 0), BackgroundColor3 = On and RGB(255, 255, 255) or RGB(90, 90, 92) }, 0.25)
 	end)
 
 	function Toggle.Set(State)
@@ -399,6 +429,10 @@ function Sub:Toggle(Properties)
 	end
 
 	Button.Activated:Connect(function() Toggle.Set() end)
+	Button.MouseButton1Down:Connect(function() Tween(Knob, { Size = UFO(11, 9) }, 0.1) end)
+	for _, Signal in { Button.MouseButton1Up, Button.MouseLeave } do
+		Signal:Connect(function() Tween(Knob, { Size = UFO(9, 9) }, 0.15) end)
+	end
 	self.Title.Active = true
 	self.Title.InputBegan:Connect(function(Input)
 		if IsPress(Input) then Toggle.Set() end
@@ -451,7 +485,7 @@ function Sub:Keybind(Properties)
 	local function Render()
 		for Name, Mode in Modes do
 			local Active = Keybind.Type == Name
-			SetSafe(Mode.Glow, "Enabled", Active)
+			GlowTo(Mode.Glow, Active)
 			Tween(Mode.Back, { BackgroundTransparency = Active and 0 or 1 })
 			Tween(Mode.Button, { TextTransparency = Active and 0 or 0.5 })
 			Mode.Button.TextColor3 = RGB(255, 255, 255)
@@ -491,6 +525,8 @@ function Sub:Keybind(Properties)
 		end)
 	end)
 	Button.MouseButton2Click:Connect(Menu.Toggle)
+	Button.MouseEnter:Connect(function() if not Listening then Tween(Button, { TextTransparency = 0.1 }) end end)
+	Button.MouseLeave:Connect(function() Tween(Button, { TextTransparency = 0.45 }) end)
 
 	UserInputService.InputBegan:Connect(function(Input, Processed)
 		local Code = Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode or Input.UserInputType
@@ -535,6 +571,7 @@ local function OptionList(Parent, Order, Height, Search, Selected, Choose)
 		Holder.LayoutOrder = Order
 		Icon(Icons.Search, 12, { Parent = Holder, Position = UFO(7, 5), ImageTransparency = 0.3 })
 		Box = Text({ Class = "TextBox", Parent = Holder, Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Position = UFO(26, 0), Size = UD2(1, -30, 1, 0) })
+		FocusRing(Holder, Box)
 	end
 	local Scroll = New("ScrollingFrame", {
 		Parent = Parent, LayoutOrder = Order + 1, Size = UD2(1, 0, 0, Height), CanvasSize = UFO(0, 0),
@@ -548,8 +585,7 @@ local function OptionList(Parent, Order, Height, Search, Selected, Choose)
 	function Object.Render()
 		for Option, Button in Object.Buttons do
 			local Active = Selected(Option)
-			Button.TextColor3 = Active and Theme.Accent or RGB(235, 235, 235)
-			Button.TextTransparency = Active and 0 or 0.4
+			Tween(Button, { TextColor3 = Active and Theme.Accent or RGB(235, 235, 235), TextTransparency = Active and 0 or 0.4 }, 0.15)
 			Button.Visible = not Box or string.find(string.lower(Option), string.lower(Box.Text), 1, true) ~= nil
 		end
 	end
@@ -687,6 +723,7 @@ function Sub:Colorpicker(Properties)
 	local Entry = Field(Body, 0, 24)
 	Entry.LayoutOrder = 3
 	local Box = Text({ Class = "TextBox", Parent = Entry, Text = "", ClearTextOnFocus = false, Position = UFO(9, 0), Size = UD2(1, -32, 1, 0) })
+	FocusRing(Entry, Box)
 	Icon(Icons.Pencil, 11, { Parent = Entry, Position = UD2(1, -20, 0, 7), ImageTransparency = 0.4 })
 
 	local function Update()
@@ -750,22 +787,25 @@ function Sub:Colorpicker(Properties)
 end
 
 function Sub:Gear()
-	local Button = Icon(Icons.Gear, 12, { Class = "ImageButton", Parent = self.Right, ImageTransparency = 0.4 })
-	local Menu = Popup(Button, 180, function(Anchor, Panel_)
+	local Button = Icon(Icons.Gear, 12, { Class = "ImageButton", Parent = self.Right, AnchorPoint = V2(0.5, 0.5), ImageTransparency = 0.4 })
+	local Open = false
+	local Menu = Popup(Button, 180, function(Anchor)
 		--// opens beside the window, level with the row
 		local Window = Library.Canvas
 		return Px(Window.AbsolutePosition.X + Window.AbsoluteSize.X - 20 * K, Anchor.AbsolutePosition.Y + 14 * K)
 	end, function()
-		Button.ImageTransparency = 0.4
-		Button.ImageColor3 = RGB(255, 255, 255)
+		Open = false
+		Tween(Button, { Rotation = 0, ImageTransparency = 0.4, ImageColor3 = RGB(255, 255, 255) }, 0.3)
 	end)
 	local Body = Panel(Menu.Frame, 9, 9)
 	Button.Activated:Connect(function()
 		if Menu.Toggle() then
-			Button.ImageTransparency = 0
-			Button.ImageColor3 = Theme.Accent
+			Open = true
+			Tween(Button, { Rotation = 90, ImageTransparency = 0, ImageColor3 = Theme.Accent }, 0.35)
 		end
 	end)
+	Button.MouseEnter:Connect(function() if not Open then Tween(Button, { ImageTransparency = 0.05, Rotation = 25 }, 0.25) end end)
+	Button.MouseLeave:Connect(function() if not Open then Tween(Button, { ImageTransparency = 0.4, Rotation = 0 }, 0.25) end end)
 	local Inner = NewSection(self.Section.Path .. "/" .. self.Text, Body, Body)
 	Inner.Hidden = true
 	return Inner
@@ -776,9 +816,12 @@ local function Bar(Parent, Y)
 	local Track = Field(Parent, Y, 10)
 	Track.UICorner.CornerRadius = UD(1, 0)
 	local Fill = Frame({ Parent = Track, BackgroundColor3 = RGB(255, 255, 255), Size = UFO(10, 10) }, { Corner(10) })
-	Accent(Fill, true)
+	local _, FillGlow = Accent(Fill, true)
+	GlowTo(FillGlow, true)
 	local function Knob()
 		local Dot = Frame({ Parent = Track, BackgroundColor3 = Theme.Background, AnchorPoint = V2(0.5, 0.5), Size = UFO(6, 6), ZIndex = 3 }, { Corner(6) })
+		Track.MouseEnter:Connect(function() Tween(Dot, { Size = UFO(8, 8) }, 0.15) end)
+		Track.MouseLeave:Connect(function() Tween(Dot, { Size = UFO(6, 6) }, 0.15) end)
 		local Ring = New("UIStroke", { Parent = Dot, Thickness = 2 })
 		Painter(function()
 			Dot.BackgroundColor3 = Theme.Background
@@ -898,6 +941,7 @@ function Elements:Input(Properties)
 	if Titled then Text({ Parent = Root, Text = Properties.Name, Size = UD2(1, 0, 0, 12) }) end
 	local Holder = Field(Root, Titled and 18 or 0, 22)
 	local Box = Text({ Class = "TextBox", Parent = Holder, Text = Input.Value, PlaceholderText = Properties.Placeholder or "Type here...", ClearTextOnFocus = false, ClipsDescendants = true, Position = UFO(9, 0), Size = UD2(1, -32, 1, 0) })
+	FocusRing(Holder, Box)
 	Icon(Icons.Pencil, 11, { Parent = Holder, Position = UD2(1, -20, 0, 6), ImageTransparency = 0.4 })
 
 	function Input.Set(Value)
@@ -926,6 +970,11 @@ function Elements:Button(...)
 		Corner(4).Parent = Button
 		Paint(Button, "BackgroundColor3", "Other")
 		Hover(Button, function() return Theme.Other end)
+		local Press = New("UIScale", { Parent = Button })
+		Button.MouseButton1Down:Connect(function() Tween(Press, { Scale = 0.96 }, 0.08) end)
+		for _, Signal in { Button.MouseButton1Up, Button.MouseLeave } do
+			Signal:Connect(function() Tween(Press, { Scale = 1 }, 0.18) end)
+		end
 		Button.Activated:Connect(function()
 			Button.TextColor3 = Theme.Accent
 			Tween(Button, { TextColor3 = RGB(235, 235, 235) }, 0.4)
@@ -937,29 +986,78 @@ function Elements:Button(...)
 end
 
 --// notifications
-local Toasts
+local Toasts, ToastCount = nil, 0
 function Library:Notify(Message, Duration)
+	Duration = Duration or 3
 	if not Toasts then
-		Toasts = Frame({ Parent = Gui, Size = UD2(0, 220, 1, -24), ZIndex = 90 }, { ListLayout(6) })
+		Toasts = Frame({ Parent = Gui, Size = UD2(0, 230, 1, -24), ZIndex = 90 }, { ListLayout(7) })
 	end
 	local Side = Library.NotificationSide
 	local Right, Bottom = string.find(Side, "Right") ~= nil, string.find(Side, "Bottom") ~= nil
 	Toasts.AnchorPoint = V2(Right and 1 or 0, 0)
 	Toasts.Position = UD2(Right and 1 or 0, Right and -12 or 12, 0, 12)
 	Toasts.UIListLayout.VerticalAlignment = Bottom and Enum.VerticalAlignment.Bottom or Enum.VerticalAlignment.Top
-	local Toast = Panel(Toasts, 10, 0)
-	Text({ Parent = Toast, Text = Message, TextWrapped = true, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
-	task.delay(Duration or 3, function() Toast:Destroy() end)
+	Toasts.UIListLayout.HorizontalAlignment = Right and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+
+	ToastCount += 1
+	local Toast = Group({ Parent = Toasts, LayoutOrder = ToastCount, GroupTransparency = 1, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	local Body = Panel(Toast, 10, 6)
+	Body.Position = UD2(Right and 0.35 or -0.35, 0, 0, 0)
+	Text({ Parent = Body, LayoutOrder = 1, Text = Message, TextWrapped = true, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	local Track = Frame({ Parent = Body, LayoutOrder = 2, BackgroundColor3 = Theme.Other, Size = UD2(1, 0, 0, 2) }, { Corner(2) })
+	local Bar = Frame({ Parent = Track, BackgroundColor3 = Theme.Accent, Size = UFS(1, 1) }, { Corner(2) })
+	Paint(Bar, "BackgroundColor3", "Accent")
+
+	Tween(Toast, { GroupTransparency = 0 }, 0.3)
+	Tween(Body, { Position = UD2(0, 0, 0, 0) }, 0.4)
+	TweenService:Create(Bar, TweenInfo.new(Duration, Enum.EasingStyle.Linear), { Size = UFS(0, 1) }):Play()
+	task.delay(Duration, function()
+		Tween(Body, { Position = UD2(Right and 0.35 or -0.35, 0, 0, 0) }, 0.3)
+		Tween(Toast, { GroupTransparency = 1 }, 0.3).Completed:Wait()
+		Toast:Destroy()
+	end)
 end
 
 --// window
 function Library:Window()
 	local Window = { Pages = {} }
-	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, Position = UD2(0.5, -270, 0.5, -210), Size = UFO(540, 420) }, {
+	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(540, 420) }, {
 		Corner(8),
 	})
 	MakeShadow(Canvas, 20, 2, 0.6)
 	Library.Canvas = Canvas
+
+	--// a cover frame fades the whole window in and out, and a scale gives it a soft pop
+	local Zoom = New("UIScale", { Parent = Canvas })
+	local Cover = Frame({ Parent = Canvas, BackgroundColor3 = Theme.Background, Size = UFS(1, 1), ZIndex = 200, Visible = false }, { Corner(8) })
+	Paint(Cover, "BackgroundColor3", "Background")
+	Window.Shown = true
+	local Version = 0
+
+	function Window.SetVisible(State)
+		Window.Shown = State
+		Version += 1
+		local Mine = Version
+		CloseAbove(0)
+		Cover.Visible = true
+		if State then
+			Canvas.Visible = true
+			Zoom.Scale = 0.92
+			Cover.BackgroundTransparency = 0
+			Tween(Zoom, { Scale = 1 }, 0.4)
+			Tween(Cover, { BackgroundTransparency = 1 }, 0.3).Completed:Once(function()
+				if Version == Mine then Cover.Visible = false end
+			end)
+		else
+			Tween(Zoom, { Scale = 0.94 }, 0.25)
+			Tween(Cover, { BackgroundTransparency = 0 }, 0.22).Completed:Once(function()
+				if Version == Mine then
+					Canvas.Visible = false
+					Cover.Visible = false
+				end
+			end)
+		end
+	end
 	Paint(Canvas, "BackgroundColor3", "Background")
 	Paint(New("UIStroke", { Parent = Canvas }), "Color", "Outline")
 
@@ -977,6 +1075,7 @@ function Library:Window()
 	Paint(Search, "BackgroundColor3", "Background")
 	Icon(Icons.Search, 12, { Parent = Search, Position = UFO(7, 5), ImageTransparency = 0.3 })
 	local Query = Text({ Class = "TextBox", Parent = Search, Text = "", PlaceholderText = "Search for a feature", ClearTextOnFocus = false, ClipsDescendants = true, Position = UFO(25, 0), Size = UD2(1, -29, 1, 0) })
+	FocusRing(Search, Query)
 
 	local Pages = Frame({ Parent = Canvas, Position = UFO(68, 48), Size = UD2(1, -77, 1, -56), ClipsDescendants = true })
 	Movable(Canvas, Header)
@@ -996,7 +1095,7 @@ function Library:Window()
 	--// a content view: two scrolling columns
 	local function Content(Path)
 		local View = { Path = Path }
-		View.Frame = Frame({ Parent = Pages, Size = UFS(1, 1), Visible = false })
+		View.Frame = Group({ Parent = Pages, Size = UFS(1, 1), Visible = false })
 		local Columns = {}
 		for Index, Side in { "Left", "Right" } do
 			Columns[Side] = New("ScrollingFrame", {
@@ -1044,29 +1143,45 @@ function Library:Window()
 		local _, Glow = Accent(Button, true)
 		local Image = Icon(Properties.Icon or Icons.Page, 14, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5) })
 
+		local Pop = New("UIScale", { Parent = Button })
 		local function Style(Open)
-			SetSafe(Glow, "Enabled", Open)
-			Button.BackgroundTransparency = Open and 0 or 1
-			Image.ImageTransparency = Open and 0 or 0.55
-			Image.ImageColor3 = RGB(255, 255, 255)
+			GlowTo(Glow, Open)
+			Tween(Button, { BackgroundTransparency = Open and 0 or 1 }, 0.3)
+			Tween(Image, { ImageTransparency = Open and 0 or 0.55 }, 0.3)
+			if Open then
+				Pop.Scale = 0.85
+				Tween(Pop, { Scale = 1 }, 0.45)
+			end
 		end
 
 		local function Show(View)
-			View.Frame.Position = UFO(0, 10)
+			View.Token = (View.Token or 0) + 1
+			View.Frame.Position = UFO(0, 14)
+			View.Frame.GroupTransparency = 1
 			View.Frame.Visible = true
-			Tween(View.Frame, { Position = UFO(0, 0) }, 0.3)
+			Tween(View.Frame, { Position = UFO(0, 0), GroupTransparency = 0 }, 0.4)
+		end
+
+		local function Hide(View)
+			View.Token = (View.Token or 0) + 1
+			local Mine = View.Token
+			if not View.Frame.Visible then return end
+			Tween(View.Frame, { GroupTransparency = 1 }, 0.14).Completed:Once(function()
+				if View.Token == Mine then View.Frame.Visible = false end
+			end)
 		end
 
 		function Page.Close()
 			Style(false)
-			Page.Frame.Visible = false
+			Hide(Page)
 			for _, Child in Page.SubPages do
-				Child.Frame.Visible = false
+				Hide(Child)
 				Child.Button.Visible = false
 			end
 		end
 
 		function Page.Open()
+			if Window.Current == Page then return end
 			CloseAbove(0)
 			for _, Other in Window.Pages do
 				if Other ~= Page then Other.Close() end
@@ -1079,26 +1194,26 @@ function Library:Window()
 
 		function Page:SubPage(Options)
 			local Child = Content(Page.Path .. "/" .. Options.Name)
-			local Tab = Frame({ Parent = Tabs, BackgroundColor3 = RGB(255, 255, 255), Size = UFO(76, 22), Visible = Window.Current == Page }, { Corner(4) })
-			local Gradient, Shadow = Accent(Tab, true)
+			local Tab = Frame({ Parent = Tabs, BackgroundColor3 = Theme.Background, Size = UFO(76, 22), Visible = Window.Current == Page }, { Corner(4) })
+			local _, Shadow = Accent(Tab, true)
 			local Label = Text({ Class = "TextButton", Parent = Tab, Text = Options.Name, TextXAlignment = Enum.TextXAlignment.Center, Size = UFS(1, 1) })
 			Child.Button = Tab
 
 			function Child.Style(Active)
-				Gradient.Enabled = Active
-				SetSafe(Shadow, "Enabled", Active)
-				Tab.BackgroundColor3 = Active and RGB(255, 255, 255) or Theme.Background
-				Label.TextColor3 = Active and RGB(255, 255, 255) or RGB(235, 235, 235)
-				Label.TextTransparency = Active and 0 or 0.4
+				GlowTo(Shadow, Active)
+				Tween(Tab, { BackgroundColor3 = Active and RGB(255, 255, 255) or Theme.Background }, 0.3)
+				Tween(Label, { TextTransparency = Active and 0 or 0.4 }, 0.3)
+				Label.TextColor3 = RGB(255, 255, 255)
 			end
 			Painter(function() Child.Style(Page.Active == Child) end)
 
 			function Child.Open()
+				if Page.Active == Child and Child.Frame.Visible and Window.Current == Page then return end
 				CloseAbove(0)
 				Page.Active = Child
-				Page.Frame.Visible = false
+				Hide(Page)
 				for _, Other in Page.SubPages do
-					Other.Frame.Visible = false
+					if Other ~= Child then Hide(Other) end
 					Other.Style(Other == Child)
 				end
 				if Window.Current == Page then Show(Child) end
@@ -1209,15 +1324,14 @@ function Library:Window()
 		Library.Config.__auto = nil
 
 		local Visibility = Menu:Label({ Text = "Menu Bind" }):Keybind({ Key = Enum.KeyCode.Z, Callback = function()
-			CloseAbove(0)
-			Canvas.Visible = not Canvas.Visible
+			Window.SetVisible(not Window.Shown)
 		end })
 		Menu:Dropdown({ Name = "Notification Position", Options = { "Top Left", "Top Right", "Bottom Left", "Bottom Right" }, Value = "Bottom Left",
 			Callback = function(Value) Library.NotificationSide = Value end })
 		Menu:Button({ Name = "Reset Positions", Callback = function()
 			for _, Entry in Library.Draggables do Entry.Object.Position = Entry.Home end
 		end })
-		Menu:Dropdown({ Name = "Easing Style", Options = { "Exponential", "Quint", "Quad", "Sine", "Linear" }, Value = "Exponential",
+		Menu:Dropdown({ Name = "Easing Style", Options = { "Quint", "Exponential", "Quad", "Sine", "Linear" }, Value = "Quint",
 			Callback = function(Value) Library.EasingStyle = Enum.EasingStyle[Value] end })
 
 		for _, Item in { { "Accent", "Accent" }, { "Background", "Background" }, { "Section Background", "Section" },
