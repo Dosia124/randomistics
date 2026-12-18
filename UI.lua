@@ -123,6 +123,22 @@ function Library:SetTheme(Key, Color)
 	end
 end
 
+local function MakeShadow(Parent, Blur, Spread, Transparency)
+	local Ok, Shadow = pcall(Instance.new, "UIShadow")
+	if not Ok then return nil end
+	pcall(function()
+		Shadow.BlurRadius = UD(0, Blur)
+		Shadow.Spread = UFO(Spread, Spread)
+		Shadow.Transparency = Transparency
+	end)
+	Shadow.Parent = Parent
+	return Shadow
+end
+
+local function SetSafe(Object, Property, Value)
+	if Object then pcall(function() Object[Property] = Value end) end
+end
+
 local function Frame(Properties, Children)
 	Properties.BackgroundTransparency = Properties.BackgroundTransparency or (Properties.BackgroundColor3 and 0 or 1)
 	return New("Frame", Properties, Children)
@@ -147,12 +163,10 @@ end
 --// accent gradient plus glow, shared by tabs, toggles, sliders and mode buttons
 local function Accent(Object, Glow)
 	local Gradient = New("UIGradient", { Parent = Object, Rotation = 90 })
-	local Shadow = Glow and New("UIShadow", { Parent = Object, BlurRadius = UD(0, 10), Spread = UFO(1, 1), Transparency = 0.5 })
+	local Shadow = Glow and MakeShadow(Object, 10, 1, 0.5)
 	Painter(function()
 		Gradient.Color = CS(Theme.Accent, Theme.Accent:Lerp(RGB(0, 0, 0), 0.38))
-		if Shadow then
-			Shadow.Color = Theme.Accent
-		end
+		SetSafe(Shadow, "Color", Theme.Accent)
 	end)
 	return Gradient, Shadow
 end
@@ -293,6 +307,7 @@ local function Register(Section, Name, Flag, Get, Set)
 end
 
 local function Searchable(Section, Object, Name)
+	if Section.Hidden then return end
 	table.insert(Library.Searchable, { Frame = Object, Text = Name, Section = Section })
 end
 
@@ -341,9 +356,9 @@ function Sub:Toggle(Properties)
 	local Render = Painter(function()
 		local On = Toggle.State
 		Button.BackgroundColor3 = Theme.Other
-		Glow.Enabled = On
+		SetSafe(Glow, "Enabled", On)
 		Tween(Fill, { BackgroundTransparency = On and 0 or 1 })
-		Tween(Knob, { Position = UD2(0, On and 13 or 2, 0.5, 0), BackgroundColor3 = On and Theme.Background or RGB(90, 90, 92) })
+		Tween(Knob, { Position = UD2(0, On and 13 or 2, 0.5, 0), BackgroundColor3 = On and RGB(255, 255, 255) or RGB(90, 90, 92) })
 		Tween(self.Title, { TextTransparency = 0 })
 	end)
 
@@ -401,10 +416,10 @@ function Sub:Keybind(Properties)
 		for Name, Mode in Modes do
 			local Active = Keybind.Type == Name
 			Mode.Gradient.Enabled = Active
-			Mode.Glow.Enabled = Active
+			SetSafe(Mode.Glow, "Enabled", Active)
 			Mode.Button.BackgroundTransparency = Active and 0 or 1
 			Mode.Button.TextTransparency = Active and 0 or 0.45
-			Mode.Button.TextColor3 = Active and Theme.Background or RGB(235, 235, 235)
+			Mode.Button.TextColor3 = Active and RGB(255, 255, 255) or RGB(235, 235, 235)
 		end
 	end
 
@@ -552,13 +567,13 @@ local function Selector(Section, Properties, Inline)
 	local Count = #(Properties.Options or {})
 	if Inline then
 		local Holder = Frame({ Parent = Root, Position = UFO(0, 19), Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y }, { ListLayout(4) })
-		List = OptionList(Holder, 1, 100, Properties.Search ~= false, Selected, Choose)
+		List = OptionList(Holder, 1, Properties.Height or 100, Properties.Search ~= false, Selected, Choose)
 	else
 		local Button = Field(Root, 18, 22)
 		Display = Text({ Parent = Button, Position = UFO(9, 0), Size = UD2(1, -32, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 		local Arrow = Icon(Icons.Chevron, 11, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UD2(1, -13, 0.5, 0) })
 		Menu = Popup(Button, nil, Below, function() Tween(Arrow, { Rotation = 0 }) end)
-		local Holder = Frame({ Parent = Menu.Frame, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y }, { ListLayout(4) })
+		local Holder = Panel(Menu.Frame, 5, 4)
 		List = OptionList(Holder, 1, math.clamp(Count, 1, 5) * 18 + 8, Properties.Search, Selected, Choose)
 		New("TextButton", { Parent = Button, Text = "", BackgroundTransparency = 1, Size = UFS(1, 1) }).Activated:Connect(function()
 			if Menu.Toggle() then Tween(Arrow, { Rotation = 180 }) end
@@ -610,7 +625,7 @@ function Sub:Colorpicker(Properties)
 	end
 	Layer(RGB(255, 255, 255), 0)
 	Layer(RGB(0, 0, 0), -90)
-	local Cursor = Frame({ Parent = Square, AnchorPoint = V2(0.5, 0.5), Size = UFO(4, 4), ZIndex = 3 }, { New("UIStroke", { Color = RGB(0, 0, 0) }) })
+	local Cursor = Frame({ Parent = Square, AnchorPoint = V2(0.5, 0.5), Size = UFO(6, 6), ZIndex = 3 }, { Corner(6), New("UIStroke", { Color = RGB(0, 0, 0), Thickness = 1.5 }) })
 
 	local HueKeys = {}
 	for i = 0, 6 do
@@ -666,7 +681,8 @@ function Sub:Colorpicker(Properties)
 
 	local Connection
 	local ModeSection = NewSection("Picker", Frame({ Parent = Body, LayoutOrder = 4, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y }), Body)
-	local Modes = Selector(ModeSection, { Name = "", Options = { "Rainbow", "Fading" }, Value = "None", NoSave = true, Callback = function(Mode)
+	ModeSection.Hidden = true
+	Selector(ModeSection, { Name = "", Options = { "None", "Rainbow", "Fading" }, Value = "None", NoSave = true, Callback = function(Mode)
 		Picker.Mode = Mode
 		if Connection then Connection:Disconnect() Connection = nil end
 		if Mode == "Rainbow" then
@@ -706,7 +722,9 @@ function Sub:Gear()
 			Button.ImageColor3 = Theme.Accent
 		end
 	end)
-	return NewSection(self.Section.Path .. "/" .. self.Text, Body, Body)
+	local Inner = NewSection(self.Section.Path .. "/" .. self.Text, Body, Body)
+	Inner.Hidden = true
+	return Inner
 end
 
 --// sliders
@@ -805,12 +823,11 @@ function Elements:RangeSlider(Properties)
 		if Properties.Callback then Properties.Callback(A, B) end
 	end
 
-	local Active, Last = 1, 0
+	local Active = 1
 	Track.InputBegan:Connect(function(Input)
 		if not IsPress(Input) then return end
 		local X = (Input.Position.X - Track.AbsolutePosition.X) / Track.AbsoluteSize.X
 		Active = math.abs(X - Alpha(Range.Low)) <= math.abs(X - Alpha(Range.High)) and 1 or 2
-		Last = os.clock()
 	end)
 	Drag(Track, function(X)
 		local Value = From(X)
@@ -891,8 +908,9 @@ end
 function Library:Window()
 	local Window = { Pages = {} }
 	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, Position = UD2(0.5, -270, 0.5, -210), Size = UFO(540, 420) }, {
-		Corner(6), New("UIShadow", { BlurRadius = UD(0, 20), Spread = UFO(2, 2), Transparency = 0.6 }),
+		Corner(6),
 	})
+	MakeShadow(Canvas, 20, 2, 0.6)
 	Library.Canvas = Canvas
 	Paint(Canvas, "BackgroundColor3", "Background")
 	Paint(New("UIStroke", { Parent = Canvas }), "Color", "Outline")
@@ -976,10 +994,10 @@ function Library:Window()
 		local Image = Icon(Properties.Icon or Icons.Page, 14, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5) })
 
 		local function Style(Open)
-			Glow.Enabled = Open
+			SetSafe(Glow, "Enabled", Open)
 			Button.BackgroundTransparency = Open and 0 or 1
-			Image.ImageTransparency = Open and 0 or 0.4
-			Image.ImageColor3 = Open and RGB(10, 10, 10) or RGB(255, 255, 255)
+			Image.ImageTransparency = Open and 0 or 0.55
+			Image.ImageColor3 = RGB(255, 255, 255)
 		end
 
 		local function Show(View)
@@ -1017,9 +1035,9 @@ function Library:Window()
 
 			function Child.Style(Active)
 				Gradient.Enabled = Active
-				Shadow.Enabled = Active
+				SetSafe(Shadow, "Enabled", Active)
 				Tab.BackgroundColor3 = Active and RGB(255, 255, 255) or Theme.Background
-				Label.TextColor3 = Active and RGB(10, 10, 10) or RGB(235, 235, 235)
+				Label.TextColor3 = Active and RGB(255, 255, 255) or RGB(235, 235, 235)
 				Label.TextTransparency = Active and 0 or 0.4
 			end
 			Painter(function() Child.Style(Page.Active == Child) end)
@@ -1051,14 +1069,14 @@ function Library:Window()
 	function Window:ConfigPage(Page)
 		local View = Page:SubPage({ Name = "Config" })
 		local Configs = View:Section({ Name = "Configs", Side = "Left" })
-		local Menu = View:Section({ Name = "Menu", Side = "Right", Height = 175 })
+		local Menu = View:Section({ Name = "Menu", Side = "Right", Height = 150 })
 		local Theming = View:Section({ Name = "Theming", Side = "Right", Height = 175 })
 
 		local CanFile = writefile and readfile and isfile and isfolder and makefolder and listfiles
 		local Folder = Library.Folder
 		if CanFile and not isfolder(Folder) then makefolder(Folder) end
 
-		local List = Configs:List({ Name = "Configs", Options = {}, Search = false, NoSave = true })
+		local List = Configs:List({ Name = "Configs", Options = {}, Search = false, Height = 150, NoSave = true })
 		local Name = Configs:Input({ Name = "Config Name", Placeholder = "Name...", NoSave = true })
 
 		local function Refresh()
