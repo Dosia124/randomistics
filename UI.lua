@@ -1106,7 +1106,7 @@ end
 --// window
 function Library:Window()
 	local Window = { Pages = {} }
-	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(540, 420) }, {
+	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), Size = UFO(590, 420) }, {
 		Corner(8),
 	})
 	MakeShadow(Canvas, 20, 2, 0.6)
@@ -1146,13 +1146,13 @@ function Library:Window()
 	Paint(Canvas, "BackgroundColor3", "Background")
 	Paint(New("UIStroke", { Parent = Canvas }), "Color", "Outline")
 
-	local Sidebar = Frame({ Parent = Canvas, BackgroundColor3 = Theme.LowContrast, Size = UD2(0, 60, 1, 0) }, { Corner(6) })
+	local Sidebar = Frame({ Parent = Canvas, BackgroundColor3 = Theme.LowContrast, Size = UD2(0, 112, 1, 0) }, { Corner(6) })
 	Paint(Sidebar, "BackgroundColor3", "LowContrast")
 	local PageButtons = Frame({ Parent = Sidebar, Size = UFS(1, 1) }, { ListLayout(7) })
 	PageButtons.UIListLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	PageButtons.UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
-	local Header = Frame({ Parent = Canvas, BackgroundColor3 = Theme.Other, Position = UFO(60, 0), Size = UD2(1, -60, 0, 40) })
+	local Header = Frame({ Parent = Canvas, BackgroundColor3 = Theme.Other, Position = UFO(112, 0), Size = UD2(1, -112, 0, 40) })
 	Paint(Header, "BackgroundColor3", "Other")
 	local Tabs = Frame({ Parent = Header, Position = UFO(8, 9), Size = UD2(1, -170, 0, 22) }, { ListLayout(8, true) })
 
@@ -1162,7 +1162,7 @@ function Library:Window()
 	local Query = Text({ Class = "TextBox", Parent = Search, Text = "", PlaceholderText = "Search for a feature", ClearTextOnFocus = false, ClipsDescendants = true, Position = UFO(25, 0), Size = UD2(1, -29, 1, 0) })
 	FocusRing(Search, Query)
 
-	local Pages = Frame({ Parent = Canvas, Position = UFO(68, 48), Size = UD2(1, -77, 1, -56), ClipsDescendants = true })
+	local Pages = Frame({ Parent = Canvas, Position = UFO(120, 48), Size = UD2(1, -129, 1, -56), ClipsDescendants = true })
 	Movable(Canvas, Header)
 
 	--// search: a results popup listing "Page > Tab > Section > Feature"; picking one jumps there
@@ -1330,15 +1330,23 @@ function Library:Window()
 		Page.Page = Page
 		Page.Label = PageName
 		Page.SubPages = {}
-		local Button = New("TextButton", { Parent = PageButtons, Text = "", BackgroundColor3 = RGB(255, 255, 255), Size = UFO(36, 36) }, { Corner(18) })
+		local Row = New("TextButton", { Parent = PageButtons, Text = "", BackgroundTransparency = 1, Size = UD2(1, -16, 0, 36) })
+		--// darker panel that grows out of the circle
+		local Back = Frame({ Parent = Row, BackgroundColor3 = Theme.Background, BackgroundTransparency = 1, Size = UFO(36, 36) }, { Corner(18) })
+		Paint(Back, "BackgroundColor3", "Background")
+		--// the circle stays as the base
+		local Button = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), BackgroundTransparency = 1, Size = UFO(36, 36), ZIndex = 2 }, { Corner(18) })
 		local _, Glow = Accent(Button, true)
-		local Image = Icon(Properties.Icon or Icons.Page, 14, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5) })
+		local Image = Icon(Properties.Icon or Icons.Page, 20, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UFS(0.5, 0.5), ZIndex = 3 })
+		local Name = Text({ Parent = Row, Text = PageName, Position = UFO(44, 0), Size = UD2(1, -48, 1, 0), TextTransparency = 0.4, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
 
 		local Pop = New("UIScale", { Parent = Button })
 		local function Style(Open)
 			GlowTo(Glow, Open)
 			Tween(Button, { BackgroundTransparency = Open and 0 or 1 }, 0.3)
+			Tween(Back, { BackgroundTransparency = Open and 0 or 1, Size = Open and UD2(1, 0, 0, 36) or UFO(36, 36) }, 0.35)
 			Tween(Image, { ImageTransparency = Open and 0 or 0.55 }, 0.3)
+			Tween(Name, { TextTransparency = Open and 0 or 0.4 }, 0.3)
 			if Open then
 				Pop.Scale = 0.85
 				Tween(Pop, { Scale = 1 }, 0.45)
@@ -1419,9 +1427,19 @@ function Library:Window()
 			return Child
 		end
 
-		Button.MouseEnter:Connect(function() if Window.Current ~= Page then Tween(Image, { ImageTransparency = 0.15 }) end end)
-		Button.MouseLeave:Connect(function() if Window.Current ~= Page then Tween(Image, { ImageTransparency = 0.55 }) end end)
-		Button.Activated:Connect(Page.Open)
+		Row.MouseEnter:Connect(function()
+			if Window.Current ~= Page then
+				Tween(Image, { ImageTransparency = 0.15 })
+				Tween(Name, { TextTransparency = 0.1 })
+			end
+		end)
+		Row.MouseLeave:Connect(function()
+			if Window.Current ~= Page then
+				Tween(Image, { ImageTransparency = 0.55 })
+				Tween(Name, { TextTransparency = 0.4 })
+			end
+		end)
+		Row.Activated:Connect(Page.Open)
 		table.insert(Window.Pages, Page)
 		if #Window.Pages == 1 then Page.Open() else Page.Close() end
 		return Page
