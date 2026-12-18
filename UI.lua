@@ -22,7 +22,12 @@ local TweenService = Service("TweenService")
 local HttpService = Service("HttpService")
 local Players = Service("Players")
 
-local UD2, UFO, UFS, UD, V2, RGB = UDim2.new, UDim2.fromOffset, UDim2.fromScale, UDim.new, Vector2.new, Color3.fromRGB
+local K = (getgenv and getgenv().LumenScale) or 1.3
+local UFS, V2, RGB = UDim2.fromScale, Vector2.new, Color3.fromRGB
+local Px = UDim2.fromOffset --// raw pixels, for positions taken from AbsolutePosition
+local function UFO(X, Y) return UDim2.fromOffset(X * K, Y * K) end
+local function UD2(SX, OX, SY, OY) return UDim2.new(SX, OX * K, SY, OY * K) end
+local function UD(Scale, Offset) return UDim.new(Scale, Offset * K) end
 local CS, CSK = ColorSequence.new, ColorSequenceKeypoint.new
 
 local FontFace = Font.new("rbxassetid://12187365364", Enum.FontWeight.SemiBold)
@@ -147,7 +152,7 @@ end
 local function Text(Properties)
 	Properties.BackgroundTransparency = 1
 	Properties.FontFace = FontFace
-	Properties.TextSize = Properties.TextSize or 12
+	Properties.TextSize = math.round((Properties.TextSize or 12) * K)
 	Properties.TextColor3 = Properties.TextColor3 or RGB(235, 235, 235)
 	Properties.TextXAlignment = Properties.TextXAlignment or Enum.TextXAlignment.Left
 	return New(Properties.Class or "TextLabel", (function() Properties.Class = nil return Properties end)())
@@ -180,12 +185,15 @@ local function Drag(Object, Callback)
 	Object.InputBegan:Connect(function(Input)
 		if not IsPress(Input) then return end
 		Held = true
+		local First = true
 		local function Update(Position)
 			local Size = Object.AbsoluteSize
 			Callback(
 				math.clamp((Position.X - Object.AbsolutePosition.X) / math.max(Size.X, 1), 0, 1),
-				math.clamp((Position.Y - Object.AbsolutePosition.Y) / math.max(Size.Y, 1), 0, 1)
+				math.clamp((Position.Y - Object.AbsolutePosition.Y) / math.max(Size.Y, 1), 0, 1),
+				First
 			)
+			First = false
 		end
 		Update(Input.Position)
 		local Moved, Ended
@@ -213,7 +221,7 @@ local function Movable(Object, Handle)
 		Moved = UserInputService.InputChanged:Connect(function(Change)
 			if Change.UserInputType == Enum.UserInputType.MouseMovement or Change.UserInputType == Enum.UserInputType.Touch then
 				local Delta = Change.Position - Start
-				Object.Position = Origin + UFO(Delta.X, Delta.Y)
+				Object.Position = Origin + Px(Delta.X, Delta.Y)
 			end
 		end)
 		Ended = UserInputService.InputEnded:Connect(function(Release)
@@ -261,12 +269,12 @@ local function Popup(Anchor, Width, Place, OnClose)
 		CloseAbove(Keep)
 		table.insert(Library.Popups, Object)
 		if not Width then
-			Object.Frame.Size = UFO(Anchor.AbsoluteSize.X, 0)
+			Object.Frame.Size = Px(Anchor.AbsoluteSize.X, 0)
 		end
 		Object.Frame.ZIndex = 20 + #Library.Popups
 		Object.Frame.Visible = true
 		local Target = Place(Anchor, Object.Frame)
-		Object.Frame.Position = Target - UFO(0, 6)
+		Object.Frame.Position = Target - Px(0, 6)
 		Tween(Object.Frame, { Position = Target })
 		return true
 	end
@@ -275,7 +283,7 @@ local function Popup(Anchor, Width, Place, OnClose)
 end
 
 local function Below(Anchor)
-	return UFO(Anchor.AbsolutePosition.X, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 4)
+	return Px(Anchor.AbsolutePosition.X, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 4 * K)
 end
 
 local function Inside(Object, Point)
@@ -292,12 +300,23 @@ UserInputService.InputBegan:Connect(function(Input)
 	CloseAbove(Keep)
 end)
 
+local function Lift(Color)
+	return Color:Lerp(RGB(255, 255, 255), 0.07)
+end
+
+--// subtle hover for any filled control; Base is read live so theme changes still apply
+local function Hover(Object, Base)
+	Object.MouseEnter:Connect(function() Tween(Object, { BackgroundColor3 = Lift(Base()) }, 0.12) end)
+	Object.MouseLeave:Connect(function() Tween(Object, { BackgroundColor3 = Base() }, 0.12) end)
+end
+
 local function Panel(Parent, Padding, Gap)
 	local Object = Frame({ Parent = Parent, BackgroundColor3 = Theme.Background, Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y }, {
 		Corner(5), Pad(Padding, Padding), ListLayout(Gap),
 	})
 	Paint(Object, "BackgroundColor3", "Background")
 	Paint(New("UIStroke", { Parent = Object }), "Color", "Outline")
+	MakeShadow(Object, 14, 1, 0.7)
 	return Object
 end
 
@@ -359,7 +378,6 @@ function Sub:Toggle(Properties)
 		SetSafe(Glow, "Enabled", On)
 		Tween(Fill, { BackgroundTransparency = On and 0 or 1 })
 		Tween(Knob, { Position = UD2(0, On and 13 or 2, 0.5, 0), BackgroundColor3 = On and RGB(255, 255, 255) or RGB(90, 90, 92) })
-		Tween(self.Title, { TextTransparency = 0 })
 	end)
 
 	function Toggle.Set(State)
@@ -370,6 +388,13 @@ function Sub:Toggle(Properties)
 	end
 
 	Button.Activated:Connect(function() Toggle.Set() end)
+	self.Title.Active = true
+	self.Title.InputBegan:Connect(function(Input)
+		if IsPress(Input) then Toggle.Set() end
+	end)
+	self.Title.MouseEnter:Connect(function() Tween(self.Title, { TextTransparency = 0 }, 0.1) end)
+	self.Title.MouseLeave:Connect(function() Tween(self.Title, { TextTransparency = 0.12 }, 0.1) end)
+	self.Title.TextTransparency = 0.12
 	Register(self.Section, self.Text, Properties.Flag, function() return Toggle.State end, Toggle.Set)
 	if Toggle.State then Toggle.Set(true) end
 	return Toggle
@@ -407,7 +432,7 @@ function Sub:Keybind(Properties)
 	end
 
 	local Menu = Popup(Button, 62, function(Anchor)
-		return UFO(Anchor.AbsolutePosition.X + Anchor.AbsoluteSize.X - 62, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 4)
+		return Px(Anchor.AbsolutePosition.X + Anchor.AbsoluteSize.X - 62 * K, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 4 * K)
 	end)
 	local Holder = Panel(Menu.Frame, 5, 3)
 	local Modes = {}
@@ -415,11 +440,10 @@ function Sub:Keybind(Properties)
 	local function Render()
 		for Name, Mode in Modes do
 			local Active = Keybind.Type == Name
-			Mode.Gradient.Enabled = Active
 			SetSafe(Mode.Glow, "Enabled", Active)
-			Mode.Button.BackgroundTransparency = Active and 0 or 1
-			Mode.Button.TextTransparency = Active and 0 or 0.45
-			Mode.Button.TextColor3 = Active and RGB(255, 255, 255) or RGB(235, 235, 235)
+			Tween(Mode.Back, { BackgroundTransparency = Active and 0 or 1 })
+			Tween(Mode.Button, { TextTransparency = Active and 0 or 0.5 })
+			Mode.Button.TextColor3 = RGB(255, 255, 255)
 		end
 	end
 
@@ -434,11 +458,17 @@ function Sub:Keybind(Properties)
 	end
 
 	for Order, Name in { "Hold", "Toggle", "Always" } do
-		local Mode = Text({ Class = "TextButton", Parent = Holder, LayoutOrder = Order, Text = Name, TextXAlignment = Enum.TextXAlignment.Center, Size = UD2(1, 0, 0, 20) })
-		Mode.BackgroundColor3 = RGB(255, 255, 255)
-		Corner(4).Parent = Mode
-		local Gradient, Glow = Accent(Mode, true)
-		Modes[Name] = { Button = Mode, Gradient = Gradient, Glow = Glow }
+		local Row = Frame({ Parent = Holder, LayoutOrder = Order, Size = UD2(1, 0, 0, 22) })
+		local Back = Frame({ Parent = Row, BackgroundColor3 = RGB(255, 255, 255), Size = UFS(1, 1) }, { Corner(5) })
+		local Gradient, Glow = Accent(Back, true)
+		local Mode = Text({ Class = "TextButton", Parent = Row, Text = Name, TextXAlignment = Enum.TextXAlignment.Center, Size = UFS(1, 1), ZIndex = 2 })
+		Modes[Name] = { Button = Mode, Back = Back, Gradient = Gradient, Glow = Glow }
+		Mode.MouseEnter:Connect(function()
+			if Keybind.Type ~= Name then Tween(Mode, { TextTransparency = 0.1 }) end
+		end)
+		Mode.MouseLeave:Connect(function()
+			if Keybind.Type ~= Name then Tween(Mode, { TextTransparency = 0.5 }) end
+		end)
 		Mode.Activated:Connect(function() Keybind.SetType(Name) end)
 	end
 	Painter(Render)
@@ -519,6 +549,8 @@ local function OptionList(Parent, Order, Height, Search, Selected, Choose)
 		for Order2, Option in Options do
 			local Button = Text({ Class = "TextButton", Parent = Scroll, LayoutOrder = Order2, Text = Option, Size = UD2(1, 0, 0, 18) })
 			Button.Activated:Connect(function() Choose(Option) end)
+			Button.MouseEnter:Connect(function() if not Selected(Option) then Tween(Button, { TextTransparency = 0.1 }, 0.1) end end)
+			Button.MouseLeave:Connect(function() if not Selected(Option) then Tween(Button, { TextTransparency = 0.4 }, 0.1) end end)
 			Object.Buttons[Option] = Button
 		end
 		Object.Options = Options
@@ -570,6 +602,7 @@ local function Selector(Section, Properties, Inline)
 		List = OptionList(Holder, 1, Properties.Height or 100, Properties.Search ~= false, Selected, Choose)
 	else
 		local Button = Field(Root, 18, 22)
+		Hover(Button, function() return Theme.Other end)
 		Display = Text({ Parent = Button, Position = UFO(9, 0), Size = UD2(1, -32, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 		local Arrow = Icon(Icons.Chevron, 11, { Parent = Button, AnchorPoint = V2(0.5, 0.5), Position = UD2(1, -13, 0.5, 0) })
 		Menu = Popup(Button, nil, Below, function() Tween(Arrow, { Rotation = 0 }) end)
@@ -612,7 +645,7 @@ function Sub:Colorpicker(Properties)
 	local Swatch = New("TextButton", { Parent = self.Right, Text = "", Size = UFO(12, 12) }, { Corner(6) })
 
 	local Menu = Popup(Swatch, 198, function(Anchor)
-		return UFO(Anchor.AbsolutePosition.X + Anchor.AbsoluteSize.X - 198, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 6)
+		return Px(Anchor.AbsolutePosition.X + Anchor.AbsoluteSize.X - 198 * K, Anchor.AbsolutePosition.Y + Anchor.AbsoluteSize.Y + 6 * K)
 	end)
 	local Body = Panel(Menu.Frame, 10, 10)
 
@@ -710,7 +743,7 @@ function Sub:Gear()
 	local Menu = Popup(Button, 180, function(Anchor, Panel_)
 		--// opens beside the window, level with the row
 		local Window = Library.Canvas
-		return UFO(Window.AbsolutePosition.X + Window.AbsoluteSize.X - 20, Anchor.AbsolutePosition.Y + 14)
+		return Px(Window.AbsolutePosition.X + Window.AbsoluteSize.X - 20 * K, Anchor.AbsolutePosition.Y + 14 * K)
 	end, function()
 		Button.ImageTransparency = 0.4
 		Button.ImageColor3 = RGB(255, 255, 255)
@@ -776,8 +809,8 @@ local function SliderInto(Section, Root, Properties)
 	function Slider.Set(Value)
 		Slider.Value = Snap(Value)
 		local A = Alpha(Slider.Value)
-		Fill.Size = UD2(A, 10 - 10 * A, 1, 0)
-		Dot.Position = At(A)
+		Tween(Fill, { Size = UD2(A, 10 - 10 * A, 1, 0) }, 0.08)
+		Tween(Dot, { Position = At(A) }, 0.08)
 		Amount.Text = Show(Slider.Value)
 		if Properties.Callback then Properties.Callback(Slider.Value) end
 	end
@@ -816,20 +849,23 @@ function Elements:RangeSlider(Properties)
 		if A > B then A, B = B, A end
 		Range.Low, Range.High = A, B
 		local X, Y = Alpha(A), Alpha(B)
-		Fill.Position = UD2(X, -10 * X, 0, 0)
-		Fill.Size = UD2(Y - X, 10 - 10 * (Y - X), 1, 0)
-		Low.Position, High.Position = At(X), At(Y)
+		Tween(Fill, { Position = UD2(X, -10 * X, 0, 0), Size = UD2(Y - X, 10 - 10 * (Y - X), 1, 0) }, 0.08)
+		Tween(Low, { Position = At(X) }, 0.08)
+		Tween(High, { Position = At(Y) }, 0.08)
 		Amount.Text = Show(A) .. " - " .. Show(B)
 		if Properties.Callback then Properties.Callback(A, B) end
 	end
 
 	local Active = 1
-	Track.InputBegan:Connect(function(Input)
-		if not IsPress(Input) then return end
-		local X = (Input.Position.X - Track.AbsolutePosition.X) / Track.AbsoluteSize.X
-		Active = math.abs(X - Alpha(Range.Low)) <= math.abs(X - Alpha(Range.High)) and 1 or 2
-	end)
-	Drag(Track, function(X)
+	Drag(Track, function(X, _, First)
+		if First then
+			local Low_, High_ = Alpha(Range.Low), Alpha(Range.High)
+			if Low_ == High_ then
+				Active = X > High_ and 2 or 1
+			else
+				Active = math.abs(X - Low_) <= math.abs(X - High_) and 1 or 2
+			end
+		end
 		local Value = From(X)
 		if Active == 1 then
 			Range.Set(math.min(Value, Range.High), Range.High)
@@ -878,6 +914,7 @@ function Elements:Button(...)
 		Button.BackgroundTransparency = 0
 		Corner(4).Parent = Button
 		Paint(Button, "BackgroundColor3", "Other")
+		Hover(Button, function() return Theme.Other end)
 		Button.Activated:Connect(function()
 			Button.TextColor3 = Theme.Accent
 			Tween(Button, { TextColor3 = RGB(235, 235, 235) }, 0.4)
@@ -908,7 +945,7 @@ end
 function Library:Window()
 	local Window = { Pages = {} }
 	local Canvas = Frame({ Parent = Gui, BackgroundColor3 = Theme.Background, Position = UD2(0.5, -270, 0.5, -210), Size = UFO(540, 420) }, {
-		Corner(6),
+		Corner(8),
 	})
 	MakeShadow(Canvas, 20, 2, 0.6)
 	Library.Canvas = Canvas
@@ -954,29 +991,32 @@ function Library:Window()
 			Columns[Side] = New("ScrollingFrame", {
 				Parent = View.Frame, BackgroundTransparency = 1, Position = UD2((Index - 1) * 0.5, (Index - 1) * 4, 0, 0), Size = UD2(0.5, -4, 1, 0),
 				CanvasSize = UFO(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 0,
-			}, { Pad(1, 1), ListLayout(8) })
+			}, { Pad(1, 1), ListLayout(10) })
 		end
 
 		function View:Section(Properties)
 			local Height = Properties.Height
 			local Root = Frame({ Parent = Columns[Properties.Side or "Left"], BackgroundColor3 = Theme.Section, Size = UD2(1, 0, 0, Height or 0),
-				AutomaticSize = Height and Enum.AutomaticSize.None or Enum.AutomaticSize.Y }, { Corner(5) })
+				AutomaticSize = Height and Enum.AutomaticSize.None or Enum.AutomaticSize.Y }, { Corner(6) })
 			Paint(Root, "BackgroundColor3", "Section")
-			local Top = Frame({ Parent = Root, BackgroundColor3 = Theme.Other, Size = UD2(1, 0, 0, 31) }, { Corner(5) })
+			Paint(New("UIStroke", { Parent = Root }), "Color", "Outline")
+			local Top = Frame({ Parent = Root, BackgroundColor3 = Theme.Other, Size = UD2(1, 0, 0, 34) }, { Corner(6) })
 			Paint(Top, "BackgroundColor3", "Other")
-			Icon(Properties.Icon or Icons.Section, 12, { Parent = Top, Position = UFO(10, 10) })
-			Text({ Parent = Top, Text = Properties.Name or "", Position = UFO(28, 0), Size = UD2(1, -30, 1, 0) })
+			Paint(Frame({ Parent = Top, BackgroundColor3 = Theme.Other, Position = UD2(0, 0, 1, -8), Size = UD2(1, 0, 0, 8) }), "BackgroundColor3", "Other")
+			Paint(Frame({ Parent = Top, BackgroundColor3 = Theme.Outline, Position = UD2(0, 0, 1, -1), Size = UD2(1, 0, 0, 1), ZIndex = 2 }), "BackgroundColor3", "Outline")
+			Icon(Properties.Icon or Icons.Section, 13, { Parent = Top, Position = UFO(11, 10) })
+			Text({ Parent = Top, Text = Properties.Name or "", Position = UFO(31, 0), Size = UD2(1, -33, 1, 0) })
 
 			local Body
 			if Height then
-				Body = New("ScrollingFrame", { Parent = Root, BackgroundTransparency = 1, Position = UFO(0, 31), Size = UD2(1, -3, 1, -35),
+				Body = New("ScrollingFrame", { Parent = Root, BackgroundTransparency = 1, Position = UFO(0, 34), Size = UD2(1, -3, 1, -38),
 					CanvasSize = UFO(0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2 })
 				Painter(function() Body.ScrollBarImageColor3 = Theme.Accent end)
 			else
-				Body = Frame({ Parent = Root, Position = UFO(0, 31), Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
+				Body = Frame({ Parent = Root, Position = UFO(0, 34), Size = UFS(1, 0), AutomaticSize = Enum.AutomaticSize.Y })
 			end
-			Pad(9, 9).Parent = Body
-			ListLayout(9).Parent = Body
+			Pad(11, 11).Parent = Body
+			ListLayout(11).Parent = Body
 
 			local Section = NewSection(View.Path .. "/" .. (Properties.Name or ""), Body, Root)
 			table.insert(Library.Sections, Section)
@@ -1053,12 +1093,16 @@ function Library:Window()
 				if Window.Current == Page then Show(Child) end
 			end
 
+			Label.MouseEnter:Connect(function() if Page.Active ~= Child then Tween(Label, { TextTransparency = 0.1 }) end end)
+			Label.MouseLeave:Connect(function() if Page.Active ~= Child then Tween(Label, { TextTransparency = 0.4 }) end end)
 			Label.Activated:Connect(Child.Open)
 			table.insert(Page.SubPages, Child)
 			if not Page.Active then Child.Open() end
 			return Child
 		end
 
+		Button.MouseEnter:Connect(function() if Window.Current ~= Page then Tween(Image, { ImageTransparency = 0.15 }) end end)
+		Button.MouseLeave:Connect(function() if Window.Current ~= Page then Tween(Image, { ImageTransparency = 0.55 }) end end)
 		Button.Activated:Connect(Page.Open)
 		table.insert(Window.Pages, Page)
 		if #Window.Pages == 1 then Page.Open() else Page.Close() end
