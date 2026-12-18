@@ -1168,7 +1168,7 @@ function Library:Window()
 	LogoText.FontFace = BoldFace
 	local LogoGradient = New("UIGradient", { Parent = LogoText })
 	Painter(function()
-		LogoGradient.Color = CS(CSK(0, RGB(255, 255, 255)), CSK(0.5, Theme.Accent), CSK(1, RGB(255, 255, 255)))
+		LogoGradient.Color = CS({ CSK(0, RGB(255, 255, 255)), CSK(0.5, Theme.Accent), CSK(1, RGB(255, 255, 255)) })
 	end)
 	local Shimmer
 	Shimmer = RunService.Heartbeat:Connect(function()
